@@ -7,10 +7,11 @@ name: team-file
 # Security:
 # - pull_request, never pull_request_target: a fork's run gets a read-only token
 #   and no secrets.
-# - No checkout and no actions: the fork's other files are only read as data, from
-#   the API. GitHub runs the pull request's own copy of this workflow, so a fork can
-#   change it to pass: a green check is advice, and the maintainer's review is the
-#   gate (MAINTAINING.md).
+# - No checkout and no actions: the fork's files are only read as data, from the API.
+# - GitHub runs a pull request's own copy of this workflow, so a fork could change it.
+#   So every run from an outside contributor waits for the maintainer's approval,
+#   given only after reading Files changed, and never to one that touches .github/
+#   (MAINTAINING.md).
 # - Values from the event reach the script through env, never through ${{ }} inside
 #   run, so a crafted branch name or title cannot inject shell.
 on:
@@ -84,8 +85,10 @@ jobs:
               if [ "$(printf '%s' "$line" | wc -c)" -gt 200 ]; then
                 problems+=("The line is longer than 200 characters. Keep it short.")
               fi
-              if grep -Eiq '://|www\.|\]\(' <<< "$line"; then
-                problems+=("The line has a link. Leave links out.")
+              # A URL, a markdown link, HTML, or an email address: GitHub would render
+              # each as a link.
+              if grep -Eiq '://|//|www\.|\]\(|[<>@]' <<< "$line"; then
+                problems+=("The line has a link, an email address or HTML. Leave them out.")
               fi
             fi
           fi

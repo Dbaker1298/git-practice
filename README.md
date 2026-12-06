@@ -32,8 +32,8 @@ new file**. Name it `your-username.md`, write one line, then **Commit changes...
 
 ## What happens next
 
-1. A check named **team-file** runs on your pull request. The first time, it waits
-   until the maintainer lets it run.
+1. A check named **team-file** runs on your pull request. Each time you push, it
+   waits until the maintainer lets it run.
 2. If it fails, open **Details**: it says what to fix. Fix it on the same branch and
    `git push` again. The pull request updates, and the check runs again.
 3. The maintainer reviews every pull request, and merges it. Yours may take a few
@@ -51,7 +51,7 @@ still open, leave a comment.
 
 - Your pull request adds exactly one new file: `team/<your-github-username>.md`.
 - The file is one line, of 200 characters or fewer.
-- No links.
+- No links, email addresses or HTML.
 
 Why one file each: two people changing the same lines of the same file is a
 conflict. Separate files never are.
