@@ -18,7 +18,7 @@ on:
 
 # Least privilege: read the pull request's file list, nothing else.
 permissions:
-  pull-requests: read
+  pull-requests: read # the check reads the pull request's file list
 
 # A newer push to the same pull request makes an in-flight run pointless.
 concurrency:
