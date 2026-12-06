@@ -1,0 +1,106 @@
+name: team-file
+
+# Checks that a practice pull request adds exactly one file, team/<your-login>.md,
+# holding one short line. It never merges: the maintainer reviews and merges every
+# pull request (docs/adr/0001-maintainer-reviews-every-practice-pr.md).
+#
+# Security:
+# - pull_request, never pull_request_target: a fork's run gets a read-only token
+#   and no secrets.
+# - No checkout and no actions: the fork's files are never run, only read as data
+#   from the API.
+# - Values from the event reach the script through env, never through ${{ }} inside
+#   run, so a crafted branch name or title cannot inject shell.
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened]
+
+# Least privilege: read the pull request's file list, nothing else.
+permissions:
+  pull-requests: read
+
+# A newer push to the same pull request makes an in-flight run pointless.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  team-file:
+    name: team-file
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      PR: ${{ github.event.pull_request.number }}
+      AUTHOR: ${{ github.event.pull_request.user.login }}
+      ASSOCIATION: ${{ github.event.pull_request.author_association }}
+    steps:
+      - name: Check the pull request adds only team/<your-login>.md
+        shell: bash
+        run: |
+          set -euo pipefail
+          summary="${GITHUB_STEP_SUMMARY:-/dev/stdout}"
+
+          if [ "$ASSOCIATION" = "OWNER" ]; then
+            echo "The repo owner's pull request: not a practice pull request, nothing to check." >> "$summary"
+            exit 0
+          fi
+
+          want="team/${AUTHOR}.md"
+          # Control characters in a file name become ?, so a name cannot forge a
+          # workflow command or a line of the summary.
+          files=$(gh api "repos/${REPO}/pulls/${PR}/files?per_page=100" \
+            | jq '[.[] | .filename |= gsub("[[:cntrl:]]"; "?")]')
+          count=$(jq 'length' <<< "$files")
+          problems=()
+
+          if [ "$count" -ne 1 ]; then
+            names=$(jq -r '[.[].filename] | join(", ")' <<< "$files")
+            problems+=("It changes ${count} files (${names}). Change only one: \`${want}\`.")
+          else
+            name=$(jq -r '.[0].filename' <<< "$files")
+            status=$(jq -r '.[0].status' <<< "$files")
+            if [ "${name,,}" != "${want,,}" ]; then
+              problems+=("The file is \`${name}\`. Name it after your GitHub username: \`${want}\`.")
+            fi
+            if [ "$status" != "added" ]; then
+              problems+=("It ${status} \`${name}\`. Add a new file of your own instead.")
+            fi
+            # The patch of a new file is one line per added line, each starting with +.
+            mapfile -t lines < <(jq -r '.[0].patch // ""' <<< "$files" | grep '^+' | cut -c2- || true)
+            if [ "${#lines[@]}" -ne 1 ]; then
+              problems+=("The file has ${#lines[@]} lines. Write exactly one, such as \`Alex. Learning Kubernetes.\`")
+            else
+              line="${lines[0]}"
+              if [ -z "${line//[[:space:]]/}" ]; then
+                problems+=("The line is empty. Write one line about yourself.")
+              fi
+              if [ "$(printf '%s' "$line" | wc -c)" -gt 200 ]; then
+                problems+=("The line is longer than 200 characters. Keep it short.")
+              fi
+              if grep -Eiq '://|www\.|\]\(' <<< "$line"; then
+                problems+=("The line has a link. Leave links out.")
+              fi
+            fi
+          fi
+
+          if [ "${#problems[@]}" -eq 0 ]; then
+            {
+              echo "### Looks good"
+              echo
+              echo "\`${want}\` is one short line. The maintainer reviews every pull request: yours may take a few days, and you don't have to wait."
+            } >> "$summary"
+            exit 0
+          fi
+
+          {
+            echo "### Fix these, then push again"
+            echo
+            for p in "${problems[@]}"; do echo "- $p"; done
+            echo
+            echo "Push to the same branch: the pull request updates, and this check runs again."
+          } >> "$summary"
+          for p in "${problems[@]}"; do echo "::error::$p"; done
+          exit 1
