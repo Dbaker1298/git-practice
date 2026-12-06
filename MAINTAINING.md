@@ -39,7 +39,7 @@ Keep them as below. Each one is part of the lesson's promise or its defence.
 | Allowed actions | Local only, and full-SHA pinning required | Blocks every third-party action. Local only still allows actions and reusable workflows from Dbaker1298's own repos; GitHub has no setting for none. The check uses no actions at all, and one added later must be pinned |
 | Secret scanning, push protection, Dependabot | On | |
 | Private vulnerability reporting | On | |
-| Wiki, Projects, Discussions | Off | Questions go to the course's Discussions |
+| Issues, Wiki, Projects, Discussions | Off | Questions go to the course's Discussions. An issue has no approval step, so it would be a way in for spam |
 | Auto-merge | Off | Nothing merges without the maintainer |
 
 Check them:
