@@ -21,7 +21,7 @@ on:
 
 # Least privilege: read the pull request, nothing else.
 permissions:
-  contents: read # the check asks whether the new file is a plain file, not a symlink
+  contents: read # the check reads the new file's mode, to refuse a symlink
   pull-requests: read # the check reads the pull request's file list
 
 # A newer push to the same pull request makes an in-flight run pointless.
@@ -76,12 +76,21 @@ jobs:
               problems+=("It ${status} \`${name}\`. Add a new file of your own instead.")
             fi
             # The file list can't tell a symlink from a file: its patch is the one
-            # line it points to. Ask the commit itself. Only once the name has
-            # matched, so the path holds nothing but a login.
+            # line it points to. Nor can the contents API, which follows a symlink
+            # to a file in the repo. The commit's tree can: only mode 100644 is a
+            # plain file. Missing, or a tree too big to list, refuses too.
             if [ "${name,,}" = "${want,,}" ] && [ "$status" = "added" ]; then
-              type=$(gh api "repos/${REPO}/contents/${name}?ref=${HEAD_SHA}" --jq '.type')
-              if [ "$type" != "file" ]; then
-                problems+=("\`${name}\` is a ${type}, not a plain file. Write the line into an ordinary file.")
+              mode=$(gh api "repos/${REPO}/git/trees/${HEAD_SHA}?recursive=1" \
+                | jq -r --arg p "$name" 'if .truncated then "unknown"
+                    else ([.tree[] | select(.path == $p) | .mode][0] // "unknown") end')
+              if [ "$mode" != "100644" ]; then
+                case "$mode" in
+                  120000) kind="a symlink" ;;
+                  100755) kind="executable" ;;
+                  160000) kind="a submodule" ;;
+                  *) kind="not a plain file (mode ${mode})" ;;
+                esac
+                problems+=("\`${name}\` is ${kind}. Write the line into an ordinary file.")
               fi
             fi
             # The patch of a new file is one line per added line, each starting with +.
@@ -102,9 +111,11 @@ jobs:
                 problems+=("The line has a link, an email address or HTML. Leave them out.")
               fi
               # Invisible and direction-changing characters make a line read
-              # differently from what it holds. An error here refuses too.
+              # differently from what it holds: every control (Cc) and format (Cf)
+              # character, such as zero-width spaces, U+061C and the direction
+              # overrides, and the line and paragraph separators. An error refuses too.
               rc=0
-              LC_ALL=C.UTF-8 grep -Pq '[[:cntrl:]\x{200B}-\x{200F}\x{202A}-\x{202E}\x{2060}-\x{2064}\x{2066}-\x{2069}\x{FEFF}]' <<< "$line" || rc=$?
+              LC_ALL=C.UTF-8 grep -Pq '[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]' <<< "$line" || rc=$?
               if [ "$rc" -ne 1 ]; then
                 problems+=("The line has an invisible or direction-changing character. Type it as plain text.")
               fi
