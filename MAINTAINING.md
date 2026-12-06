@@ -36,7 +36,7 @@ Keep them as below. Each one is part of the lesson's promise or its defence.
 | Ruleset `main: pull requests only` | Pull request required, 0 approvals, squash only; required check `team-file`; no deletion; no force-push | Every change arrives by pull request. 0 approvals because GitHub won't let the only maintainer approve their own; the maintainer's merge is the review |
 | Fork pull request workflows | Approval required for all outside contributors | Nothing a stranger writes runs until you have read it; spam uses no runner |
 | Workflow permissions | Read-only by default; Actions may not approve pull requests | A run can't write to the repo |
-| Allowed actions | Local only, and full-SHA pinning required | The check is shell only, and the repo holds no actions: local only is GitHub's way to allow none. An action added later must be pinned |
+| Allowed actions | Local only, and full-SHA pinning required | Blocks every third-party action. Local only still allows actions and reusable workflows from Dbaker1298's own repos; GitHub has no setting for none. The check uses no actions at all, and one added later must be pinned |
 | Secret scanning, push protection, Dependabot | On | |
 | Private vulnerability reporting | On | |
 | Wiki, Projects, Discussions | Off | Questions go to the course's Discussions |
