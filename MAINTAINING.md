@@ -10,8 +10,11 @@ itself: the maintainer reviews and merges every pull request
    **Files changed** first. If it is one file in `team/`, click **Approve and run**.
 2. Wait for **team-file**. If it fails, the learner has its reasons in **Details**.
    Leave it: they fix it and push again.
+   A pass is advice, not proof: a pull request runs its own copy of the workflow, so
+   one that changes `.github/` can make it pass. Anything outside `team/` in **Files
+   changed**: close it.
 3. When it passes, read the line once more, then **Squash and merge**. Squash is the
-   only method the ruleset allows. GitHub deletes the branch.
+   only method the ruleset allows.
 
 From a terminal:
 

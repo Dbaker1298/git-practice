@@ -7,8 +7,10 @@ name: team-file
 # Security:
 # - pull_request, never pull_request_target: a fork's run gets a read-only token
 #   and no secrets.
-# - No checkout and no actions: the fork's files are never run, only read as data
-#   from the API.
+# - No checkout and no actions: the fork's other files are only read as data, from
+#   the API. GitHub runs the pull request's own copy of this workflow, so a fork can
+#   change it to pass: a green check is advice, and the maintainer's review is the
+#   gate (MAINTAINING.md).
 # - Values from the event reach the script through env, never through ${{ }} inside
 #   run, so a crafted branch name or title cannot inject shell.
 on:
@@ -35,7 +37,7 @@ jobs:
       REPO: ${{ github.repository }}
       PR: ${{ github.event.pull_request.number }}
       AUTHOR: ${{ github.event.pull_request.user.login }}
-      ASSOCIATION: ${{ github.event.pull_request.author_association }}
+      HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
     steps:
       - name: Check the pull request adds only team/<your-login>.md
         shell: bash
@@ -43,8 +45,10 @@ jobs:
           set -euo pipefail
           summary="${GITHUB_STEP_SUMMARY:-/dev/stdout}"
 
-          if [ "$ASSOCIATION" = "OWNER" ]; then
-            echo "The repo owner's pull request: not a practice pull request, nothing to check." >> "$summary"
+          # Only someone with write access can push a branch here; a practice pull
+          # request comes from a fork, whoever opens it.
+          if [ "$HEAD_REPO" = "$REPO" ]; then
+            echo "A branch of this repo, not a fork: not a practice pull request, nothing to check." >> "$summary"
             exit 0
           fi
 

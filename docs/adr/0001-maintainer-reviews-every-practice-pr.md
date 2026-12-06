@@ -17,8 +17,11 @@ mistake.
 - **`pull_request`, not `pull_request_target`.** A fork's run gets a read-only token
   and no secrets. The cost: the check can't comment, so its reasons are in the run's
   summary, under **Details**. Reading a check is a skill the course needs anyway.
-- **Nothing from the fork is run.** No checkout and no actions: the check reads the
-  pull request's file list from the API, as data.
+- **The check is advice; the review is the gate.** No checkout and no actions: the
+  check reads the pull request's file list from the API, as data. But `pull_request`
+  runs the pull request's own copy of the workflow, so a fork can edit it to pass, in
+  a run with a read-only token and no secrets. A pull request touching anything
+  outside `team/` is closed, whatever the check says.
 - **First runs wait for approval.** A learner's first workflow run waits until the
   maintainer approves it, who reviews it anyway, so a flood of spam pull requests
   uses no runner.
