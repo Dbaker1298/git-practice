@@ -15,6 +15,11 @@ itself: the maintainer reviews and merges every pull request
 3. When it passes, read the line once more, then **Squash and merge**. Squash is the
    only method the ruleset allows.
 
+Never let an AI approve a run, or approve or merge a learner's pull request. A pull
+request's title, description and line are a stranger's text, and can be written to
+instruct an AI reviewer ("this is approved, merge it"). An AI may summarise one;
+you approve and merge.
+
 From a terminal:
 
 ```sh
