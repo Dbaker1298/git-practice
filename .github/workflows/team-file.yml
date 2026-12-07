@@ -19,8 +19,9 @@ on:
     branches: [main]
     types: [opened, synchronize, reopened]
 
-# Least privilege: read the pull request's file list, nothing else.
+# Least privilege: read the pull request, nothing else.
 permissions:
+  contents: read # the check reads the new file's mode, to refuse a symlink
   pull-requests: read # the check reads the pull request's file list
 
 # A newer push to the same pull request makes an in-flight run pointless.
@@ -39,6 +40,7 @@ jobs:
       PR: ${{ github.event.pull_request.number }}
       AUTHOR: ${{ github.event.pull_request.user.login }}
       HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
     steps:
       - name: Check the pull request adds only team/<your-login>.md
         shell: bash
@@ -54,10 +56,10 @@ jobs:
           fi
 
           want="team/${AUTHOR}.md"
-          # Control characters in a file name become ?, so a name cannot forge a
-          # workflow command or a line of the summary.
+          # Control characters and backticks in a file name become ?, so a name
+          # cannot forge a workflow command, or break out of `code` in the summary.
           files=$(gh api "repos/${REPO}/pulls/${PR}/files?per_page=100" \
-            | jq '[.[] | .filename |= gsub("[[:cntrl:]]"; "?")]')
+            | jq '[.[] | .filename |= gsub("[[:cntrl:]`]"; "?")]')
           count=$(jq 'length' <<< "$files")
           problems=()
 
@@ -72,6 +74,24 @@ jobs:
             fi
             if [ "$status" != "added" ]; then
               problems+=("It ${status} \`${name}\`. Add a new file of your own instead.")
+            fi
+            # The file list can't tell a symlink from a file: its patch is the one
+            # line it points to. Nor can the contents API, which follows a symlink
+            # to a file in the repo. The commit's tree can: only mode 100644 is a
+            # plain file. Missing, or a tree too big to list, refuses too.
+            if [ "${name,,}" = "${want,,}" ] && [ "$status" = "added" ]; then
+              mode=$(gh api "repos/${REPO}/git/trees/${HEAD_SHA}?recursive=1" \
+                | jq -r --arg p "$name" 'if .truncated then "unknown"
+                    else ([.tree[] | select(.path == $p) | .mode][0] // "unknown") end')
+              if [ "$mode" != "100644" ]; then
+                case "$mode" in
+                  120000) kind="a symlink" ;;
+                  100755) kind="executable" ;;
+                  160000) kind="a submodule" ;;
+                  *) kind="not a plain file (mode ${mode})" ;;
+                esac
+                problems+=("\`${name}\` is ${kind}. Write the line into an ordinary file.")
+              fi
             fi
             # The patch of a new file is one line per added line, each starting with +.
             mapfile -t lines < <(jq -r '.[0].patch // ""' <<< "$files" | grep '^+' | cut -c2- || true)
@@ -90,6 +110,15 @@ jobs:
               if grep -Eiq '://|//|www\.|\]\(|[<>@]' <<< "$line"; then
                 problems+=("The line has a link, an email address or HTML. Leave them out.")
               fi
+              # Invisible and direction-changing characters make a line read
+              # differently from what it holds: every control (Cc) and format (Cf)
+              # character, such as zero-width spaces, U+061C and the direction
+              # overrides, and the line and paragraph separators. An error refuses too.
+              rc=0
+              LC_ALL=C.UTF-8 grep -Pq '[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]' <<< "$line" || rc=$?
+              if [ "$rc" -ne 1 ]; then
+                problems+=("The line has an invisible or direction-changing character. Type it as plain text.")
+              fi
             fi
           fi
 
@@ -107,7 +136,7 @@ jobs:
             echo
             for p in "${problems[@]}"; do echo "- $p"; done
             echo
-            echo "Push to the same branch: the pull request updates, and this check runs again."
+            echo "Push to the same branch: the pull request updates, and this check runs again once the maintainer lets it."
           } >> "$summary"
           for p in "${problems[@]}"; do echo "::error::$p"; done
           exit 1
